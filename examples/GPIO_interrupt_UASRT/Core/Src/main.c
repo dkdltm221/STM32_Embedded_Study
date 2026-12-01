@@ -32,18 +32,18 @@ void EXTI0_IRQHandler(void)
   if (EXTI->PR & (1UL << 0))
   {
     EXTI->PR = (1UL << 0);
-    exti0_count++;
-    uint32_t now = tick_ms;
-
-    if (exti0_initialized &&
-        (now - last_exti0) < DEBOUNCE_MS)
-    {
-      return;
-    }
-
-    exti0_initialized = 1;
-    last_exti0 = now;
-    exti0_valid_count++;
+//    exti0_count++;
+//    uint32_t now = tick_ms;
+//
+//    if (exti0_initialized &&
+//        (now - last_exti0) < DEBOUNCE_MS)
+//    {
+//      return;
+//    }
+//
+//    exti0_initialized = 1;
+//    last_exti0 = now;
+//    exti0_valid_count++;
     GPIOC->BSRR = 0x1UL;
     rx = messageHIG;
   }
@@ -54,16 +54,16 @@ void EXTI1_IRQHandler(void)
   {
     EXTI->PR = (1UL << 1);
 
-    exti1_count++;
-
-    uint32_t now = tick_ms;
-    if (exti1_initialized && (now - last_exti1) < DEBOUNCE_MS)
-    {
-      return;
-    }
-    exti1_initialized = 1;
-    last_exti1 = now;
-    exti1_valid_count++;
+//    exti1_count++;
+//
+//    uint32_t now = tick_ms;
+//    if (exti1_initialized && (now - last_exti1) < DEBOUNCE_MS)
+//    {
+//      return;
+//    }
+//    exti1_initialized = 1;
+//    last_exti1 = now;
+//    exti1_valid_count++;
     GPIOC->BSRR = (0x1UL << 16);
     rx = messageLow;
   }
