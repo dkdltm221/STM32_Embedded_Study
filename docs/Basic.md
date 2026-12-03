@@ -59,6 +59,20 @@ C : 커패시터(축전기) : 노이즈 필터의 역할. 전류가 흐르면 �
 ## 전기 특성의 선형성
 전기/전자 시스템에서 저항,캐핏턴스,인덕턴스는 전기/전자 시스템의 모든 곳에 존재하는 특성이고 아래와 같이 선형 특성을 가지므로 R,L,C 수동 소자를 선형 소자라하고, 입력된 전압 또는 전류에 대해 선형적인 출력을 하는 회로를 선형 회로라한다.
 
-## 플로팅 상태란 - Floating
+## 플로팅 상태란 - Floating - PULL-UP,PULL-DOWN
+PULL_UP_PULL_DOWN.png
+PULL-DOWN
+위 설명과 같이 GND와 PULL-UP,PULL-DOWN을 사용하여 이러한 플로팅상태를 최소화 하고자한다.
+PULL-UP
+PULL_UP.png
+그래서 단순히 PULL UP과 PULL DOWN은 
 
-`
+
+## BJT와 MOSFET
+BJT는 전자와 정공이 모두 전류의 흐름에 기여하는 양극성 인반면
+MOSFET은 전자 또는 정공 하나만이 전류으 ㅣ흐름에 ㅈ관여하기 때문에 단극성 이라한다.
+Vcc는 BJT, Vdd는 MOSFET 에서 유래함
+
+## 회로도 구경
+해당 이미지는 외부 p13핀에달려있는 pull-up회로도와 내부 pull-up/down 회로도이다. 그림으로 작성하는게 직관적이어서 좋은거같다.
+PULL_UP_PULL_DOWN회로도.png
