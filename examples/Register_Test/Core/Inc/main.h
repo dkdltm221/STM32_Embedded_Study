@@ -110,6 +110,7 @@ extern "C"
   } USARTRegisterMap;
 #define RCC_AHB1ENR (*(volatile uint32_t *)(RCC_BASE + 0x30UL))
 #define RCC_APB1ENR (*(volatile uint32_t *)(RCC_BASE + 0x40UL))
+#define RCC_APB2ENR (*(volatile uint32_t *)(RCC_BASE + 0x44UL))
 
 #define SYSCFG_SET ((SYSCFGRegisterMap *)SYSCFG_BASE)
 
@@ -122,6 +123,7 @@ extern "C"
 #define GPIOC_BASIC 0x40020800UL
 #define GPIOB_SET ((GPIORegisterMap *)GPIOB_BASIC)
 #define GPIOC_SET ((GPIORegisterMap *)GPIOC_BASIC)
+#define GPIOA_SET ((GPIORegisterMap *)GPIOA_BASE)
   /* USER CODE END Private defines */
 
 #ifdef __cplusplus
