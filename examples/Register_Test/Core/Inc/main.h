@@ -115,6 +115,8 @@ extern "C"
 #define SYSCFG_SET ((SYSCFGRegisterMap *)SYSCFG_BASE)
 
 #define EXTI_SET ((EXTIRegisterMap *)EXTI_BASE)
+#define EXTI0_IRQ 6
+#define EXTI1_IRQ 7
 
 #define USART2_BASIC 0x40004400UL
 #define USART2_SET ((USARTRegisterMap *)USART2_BASIC)

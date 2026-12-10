@@ -18,11 +18,12 @@
 
 | 주변장치 | 베이스 주소 | 현재 접근 방식 |
 | --- | --- | --- |
-| RCC | `0x40023800` | `RCC_AHB1ENR` (`+0x30`), `RCC_APB1ENR` (`+0x40`) |
+| RCC | `0x40023800` | `RCC_AHB1ENR` (`+0x30`), `RCC_APB1ENR` (`+0x40`), `RCC_APB2ENR` (`+0x44`) |
 | GPIOB | `0x40020400` | `GPIOB_SET` → `GPIORegisterMap` |
 | GPIOC | `0x40020800` | `GPIOC_SET` → `GPIORegisterMap` |
 | SYSCFG | `0x40013800` | `SYSCFG_SET` → `SYSCFGRegisterMap` |
 | EXTI | `0x40013C00` | `EXTI_SET` → `EXTIRegisterMap` |
+| NVIC | `0xE000E100` | CMSIS의 `NVIC` → `NVIC_Type` |
 | USART2 | `0x40004400` | `USART2_SET` → `USARTRegisterMap` |
 
 - **GPIO** — 포트별로 베이스 주소만 다르므로 `GPIORegisterMap`을 공유한다. `MODER`는 `+0x00`, `PUPDR`는 `+0x0C`, `IDR`은 `+0x10`, `BSRR`은 `+0x18`이다. `AFRL`과 `AFRH`는 각각 `+0x20`, `+0x24`다.
@@ -32,13 +33,13 @@
 
 `main.h`의 `USER CODE BEGIN Private defines` 안에 구조체와 매크로를 두었다. `RCC_BASE`, `SYSCFG_BASE`, `EXTI_BASE`는 HAL 헤더를 통해 들어오는 CMSIS 정의를 사용한다. 구조체 타입 선언은 `} GPIORegisterMap;`처럼 세미콜론으로 끝내고, 주소를 연결하는 `GPIOC_SET` 같은 매크로는 괄호로만 닫아야 `GPIOC_SET->MODER` 형태로 쓸 수 있다. [STM32F411 CMSIS 헤더](../../examples/Register_Test/Drivers/CMSIS/Device/ST/STM32F4xx/Include/stm32f411xe.h)
 
-## 기존 동작을 옮기는 순서
+## GPIO와 인터럽트 설정
 
 ### 1. GPIO 입력과 출력
 
-`RCC_AHB1ENR`의 비트 `1`과 `2`로 GPIOB와 GPIOC의 클록을 켜고, 레지스터를 한 번 읽은 뒤 GPIO에 접근한다. PB0·PB1은 `MODER`에서 입력(`00`)으로, `PUPDR`에서 풀업(`01`)으로 설정한다. 두 핀의 `PUPDR[3:0]` 값은 `0x5`다. 입력 상태는 `IDR`의 비트 `0`, `1`로 읽을 수 있다.
+`RCC_AHB1ENR`의 비트 `1`과 `2`로 GPIOB와 GPIOC의 클록을 켠다. PB0·PB1은 `MODER`에서 입력(`00`)으로 설정한다. 리셋 직후 `PUPDR`의 두 필드가 `00`이므로 `|=`로 비트 `0`과 `2`에 `1`을 쓰면 각각 풀업(`01`)이 된다. 두 핀의 `PUPDR[3:0]` 값은 `0x5`다. 핀의 현재 레벨은 `IDR`의 비트 `0`, `1`로 읽을 수 있다.
 
-PC0은 푸시풀 출력으로 설정한다. 아래 예제에서 `MODER`의 `[1:0]`만 `01`로 바뀌므로 다른 핀의 모드는 유지된다. `BSRR`에 비트 `0`을 쓰면 PC0이 HIGH, 비트 `16`을 쓰면 LOW가 된다.
+PC0은 리셋 직후의 푸시풀 설정을 사용하고 `MODER`의 `[1:0]`을 `01`로 설정해 출력으로 쓴다. `BSRR`의 비트 `0`에 `1`을 쓰면 PC0이 HIGH, 비트 `16`에 `1`을 쓰면 LOW가 된다. 초기화에서는 PC0을 LOW로 둔다.
 
 ```c
 GPIOC_SET->MODER = (GPIOC_SET->MODER & ~3UL) | 1UL;
@@ -46,17 +47,36 @@ GPIOC_SET->BSRR = 1UL << 0U;   // PC0 HIGH
 GPIOC_SET->BSRR = 1UL << 16U;  // PC0 LOW
 ```
 
-### 2. SYSCFG → EXTI → NVIC
+### 2. SYSCFG로 PB0·PB1 연결
 
-1. **SYSCFG**는 핀을 EXTI 라인에 연결한다. `RCC_APB2ENR` (`RCC_BASE + 0x44`)의 비트 `14`로 SYSCFG 클록을 켠 뒤, `EXTICR1`의 `[3:0]`과 `[7:4]`에 각각 `1`(포트 B)을 써서 PB0을 EXTI0에, PB1을 EXTI1에 연결한다.
-2. **EXTI**는 연결된 라인의 트리거와 요청을 설정한다. `RTSR`의 비트 `0`, `1`을 지우고 `FTSR`의 같은 비트를 켜면 하강 에지(HIGH → LOW)를 감지한다. `PR`은 해당 비트에 `1`을 쓰면 pending이 지워지므로 `EXTI_SET->PR = (1UL << 0U) | (1UL << 1U);`처럼 필요한 비트만 직접 쓴다. pending을 정리한 뒤 `IMR`에서 두 라인의 요청을 허용한다.
-3. **NVIC**는 CPU가 인터럽트를 받을 수 있게 한다. EXTI0·EXTI1의 **라인 번호는 `0`, `1`**, **IRQ 번호는 `6`, `7`**이다. NVIC 레지스터 맵은 Cortex-M4의 `core_cm4.h`에 있는 `NVIC_Type`을 사용하고, `NVIC->ISER[0]`에 두 IRQ의 비트를 직접 쓴다. 실제 동작은 벡터 테이블에 연결된 `EXTI0_IRQHandler()`와 `EXTI1_IRQHandler()`에 둔다. [Cortex-M4 CMSIS 헤더](../../examples/Register_Test/Drivers/CMSIS/Include/core_cm4.h) · [인터럽트 벡터](../../examples/Register_Test/Core/Startup/startup_stm32f411retx.s)
+`RCC_APB2ENR`의 비트 `14`로 SYSCFG 클록을 켠다. EXTI 라인 번호는 핀 번호를 결정하고, `EXTICR1`의 4비트 필드는 포트를 고른다. 리셋값 `0000`은 포트 A이고 `0001`은 포트 B다. `[3:0]`에 `0001`을 넣으면 PB0이 EXTI0에, `[7:4]`에 `0001`을 넣으면 PB1이 EXTI1에 연결된다.
 
 ```c
-NVIC->ISER[0] = (1UL << EXTI0_IRQn) | (1UL << EXTI1_IRQn);
+SYSCFG_SET->EXTICR1 |= (1UL << 0) | (1UL << 4);
 ```
 
-### 3. USART2 출력
+리셋 직후에는 두 필드가 모두 `0000`이므로 위처럼 비트 OR(`|`)로 설정한다. 이미 사용 중인 핀을 다시 설정할 때는 각 4비트 필드를 먼저 지운 뒤 `0001`을 쓴다.
+
+### 3. EXTI와 NVIC 초기화 순서
+
+1. `EXTI_SET->IMR`의 비트 `0`, `1`을 지우고 `NVIC->ICER[0]`의 비트 `6`, `7`에 `1`을 써서 초기화 중에는 두 인터럽트 요청을 막는다.
+2. `RTSR`의 비트 `0`, `1`을 지우고 `FTSR`의 같은 비트를 켠다. 풀업 버튼을 누를 때 발생하는 하강 에지(HIGH → LOW)를 감지한다.
+3. `EXTI_SET->PR`의 비트 `0`, `1`과 `NVIC->ICPR[0]`의 비트 `6`, `7`에 `1`을 써서 남아 있는 펜딩을 지운다.
+4. `NVIC->IP[6]`에 `0x50`, `NVIC->IP[7]`에 `0x60`을 쓴다. STM32F411은 각 바이트의 상위 4비트에 우선순위를 저장하므로 두 값은 각각 우선순위 `5`, `6`이다.
+5. `EXTI_SET->IMR`에서 라인 `0`, `1`을 열고, `NVIC->ISER[0]`의 비트 `6`, `7`에 `1`을 써서 해당 IRQ를 활성화한다.
+
+EXTI0·EXTI1의 라인 번호는 `0`, `1`이고 NVIC IRQ 번호는 `6`, `7`이다. `main.h`에서는 IRQ 번호를 `EXTI0_IRQ`, `EXTI1_IRQ`로 정의한다. 핸들러 이름은 벡터 테이블의 `EXTI0_IRQHandler()`, `EXTI1_IRQHandler()`와 일치해야 한다. [Cortex-M4 CMSIS 헤더](../../examples/Register_Test/Drivers/CMSIS/Include/core_cm4.h) · [인터럽트 벡터](../../examples/Register_Test/Core/Startup/startup_stm32f411retx.s)
+
+### 4. 버튼을 눌렀을 때의 동작
+
+| 버튼 | 실행되는 핸들러 | PC0 출력 |
+| --- | --- | --- |
+| PB0 | `EXTI0_IRQHandler()` | `BSRR` 비트 `0`에 `1`을 써서 HIGH |
+| PB1 | `EXTI1_IRQHandler()` | `BSRR` 비트 `16`에 `1`을 써서 LOW |
+
+각 핸들러는 `PR`에서 해당 라인의 펜딩을 확인하고 같은 비트에 `1`을 써서 지운다. `PR`은 에지 발생을 기록하고 `IDR`은 읽는 순간의 핀 레벨을 보여준다. PC0 출력은 다음 버튼 입력으로 변경할 때까지 유지된다. [Register_Test main.c](../../examples/Register_Test/Core/Src/main.c)
+
+## USART2 출력 참고
 
 `RCC_AHB1ENR`의 비트 `0`으로 GPIOA, `RCC_APB1ENR`의 비트 `17`로 USART2의 클록을 켠다. PA2(TX)와 PA3(RX)는 `MODER`에서 대체 기능(`10`), `AFRL`에서 AF7로 설정한다. 같은 GPIO 구조체로 접근할 때는 `GPIOA_SET`을 `GPIOA_BASE`에 연결하면 된다.
 
@@ -65,4 +85,10 @@ NVIC->ISER[0] = (1UL << EXTI0_IRQn) | (1UL << EXTI1_IRQn);
 ## 현재 확인한 범위
 
 - `Register_Test/main.h`의 구조체 네 개는 GCC로 멤버 오프셋과 베이스 주소를 CMSIS 정의와 대조했고, `->`로 접근하는 문법도 확인했다.
-- `Register_Test/main.c`는 현재 `HAL_Init()`과 `SystemClock_Config()`로 HSI 16 MHz, AHB·APB1·APB2 분주 1을 설정한다. GPIO·EXTI·USART 초기화와 IRQ 핸들러를 옮기는 작업 및 보드 동작 확인은 남아 있다. 기존 실습의 핀 역할은 실제 동작을 구현한 `main.c`의 PB0·PB1 입력, PC0 출력 설정을 기준으로 삼는다. [Register_Test main.c](../../examples/Register_Test/Core/Src/main.c) · [기존 실습의 CubeMX 설정](../../examples/GPIO_interrupt_UASRT/GPIO_interrupt_UASRT.ioc)
+- `Register_Test`를 STM32용 GCC로 컴파일하고 링크했으며, ELF에서 EXTI0·EXTI1 핸들러 심볼을 확인했다.
+- 보드에서 확인할 항목은 PB0을 눌렀을 때 PC0이 HIGH, PB1을 눌렀을 때 PC0이 LOW가 되는지다. 보드 검증 전에 `main()` 끝에 `while (1)`을 두어 초기화 후 대기하도록 한다.
+- USART2 출력은 기존 실습에 구현돼 있으며, 현재 `Register_Test`에는 GPIO·EXTI·NVIC 초기화와 두 IRQ 핸들러가 들어 있다. [Register_Test main.c](../../examples/Register_Test/Core/Src/main.c) · [기존 인터럽트·UART 실습](../../examples/GPIO_interrupt_UASRT/Core/Src/main.c)
+
+## 실습 사진
+
+![Register_Test GPIO·EXTI 실습 사진](../../assets/register.png)
